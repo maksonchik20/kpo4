@@ -1,0 +1,56 @@
+x-worker: &worker
+  command: ["python", "main.py"]
+  environment:
+    AMQP_URL: amqp://market:market@rabbitmq:5672/%2F
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+  restart: on-failure
+
+services:
+  gateway:
+    build:
+      context: .
+      args: {SERVICE: gateway}
+    ports:
+      - "127.0.0.1:8080:8000"
+    depends_on: [orders, payments]
+
+  orders: &orders
+    build:
+      context: .
+      args: {SERVICE: orders}
+    volumes:
+      - orders_data:/app/data
+
+  orders-worker:
+    <<: [*orders, *worker]
+
+  payments: &payments
+    build:
+      context: .
+      args: {SERVICE: payments}
+    volumes:
+      - payments_data:/app/data
+
+  payments-worker:
+    <<: [*payments, *worker]
+
+  rabbitmq:
+    image: docker.io/library/rabbitmq:4-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: market
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  orders_data:
+  payments_data:
+  rabbitmq_data:
